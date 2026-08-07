@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gestor de Gastos Personales</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="hero">
+    <div class="hero-content">
+      <h1>Gestor de Gastos Personales</h1>
+      <p>Registra, consulta y administra tus gastos directamente en esta página.</p>
+      <div class="hero-actions">
+        <a href="#app" class="button">Abrir gestor</a>
+        <a href="#caracteristicas" class="button button-secondary">Ver características</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section id="app" class="app-section">
+      <h2>Gestor de Gastos</h2>
+      <div class="app-grid">
+        <div class="card panel">
+          <h3>Agregar gasto</h3>
+          <form id="gasto-form">
+            <label>
+              Descripción
+              <input type="text" id="descripcion" placeholder="Ej. Compra en supermercado" required />
+            </label>
+            <label>
+              Categoría
+              <select id="categoria">
+                <option>Alimentos</option>
+                <option>Transporte</option>
+                <option>Vivienda</option>
+                <option>Salud</option>
+                <option>Entretenimiento</option>
+                <option>Educación</option>
+                <option>Otros</option>
+              </select>
+            </label>
+            <label>
+              Monto
+              <input type="number" id="monto" placeholder="0.00" step="0.01" min="0.01" required />
+            </label>
+            <label>
+              Moneda
+              <select id="moneda">
+                <option value="CLP">CLP</option>
+                <option value="USD">USD</option>
+                <option value="EUR">EUR</option>
+              </select>
+            </label>
+            <label>
+              Fecha
+              <input type="date" id="fecha" />
+            </label>
+            <button type="submit" class="button">Guardar gasto</button>
+          </form>
+          <div class="search-row">
+            <input type="search" id="busqueda" placeholder="Buscar por descripción, categoría o fecha" />
+            <button id="limpiar-busqueda" class="button button-secondary">Limpiar</button>
+          </div>
+        </div>
+
+        <div class="card summary-panel">
+          <h3>Resumen</h3>
+          <div class="summary-item">
+            <span>Total gastado</span>
+            <strong id="total-gastos">$0,00</strong>
+          </div>
+          <div class="summary-item">
+            <span>Gastos registrados</span>
+            <strong id="cuenta-gastos">0</strong>
+          </div>
+          <div class="summary-item">
+            <span>Categoría líder</span>
+            <strong id="categoria-lider">-</strong>
+          </div>
+          <div class="summary-item">
+            <span>Moneda seleccionada</span>
+            <strong id="moneda-actual">CLP</strong>
+          </div>
+          <div class="summary-item">
+            <span>Tasas de conversión</span>
+            <strong id="tasas-conversion">1 USD = 850 CLP · 1 EUR = 950 CLP</strong>
+          </div>
+          <div class="category-list" id="resumen-categorias"></div>
+        </div>
+      </div>
+
+      <section class="card">
+        <h3>Tabla de gastos</h3>
+        <div class="table-container">
+          <table id="gastos-tabla">
+            <thead>
+              <tr>
+                <th>Fecha</th>
+                <th>Categoría</th>
+                <th>Monto</th>
+                <th>Descripción</th>
+                <th>Acción</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+
+    <section id="caracteristicas">
+      <h2>Características</h2>
+      <ul>
+        <li>Agregar gastos con descripción, categoría, monto y fecha</li>
+        <li>Administrar los gastos en la misma página web</li>
+        <li>Visualizar el total acumulado y el número de gastos</li>
+        <li>Resumen de gastos por categoría</li>
+        <li>Búsqueda instantánea por texto o fecha</li>
+        <li>Eliminar gastos con un clic</li>
+      </ul>
+    </section>
+
+    <section id="codigo">
+      <h2>Datos en SQL</h2>
+      <p>Los gastos se guardan en una base de datos MySQL a través del backend Flask. La información se mantiene en el servidor y puede recuperar los datos cada vez que abra la app.</p>
+      <p class="note">Para usar la aplicación necesitas ejecutar <code>python app.py</code> y acceder a <code>http://127.0.0.1:5000</code>. El backend usará MySQL y los datos quedarán guardados en la base de datos configurada.</p>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <p>Proyecto de Gestor de Gastos - Página interactiva para GitHub Pages</p>
+  </footer>
+
+  <script>
+    const API_BASE = '/api';
+
+    const form = document.getElementById('gasto-form');
+    const descripcionInput = document.getElementById('descripcion');
+    const categoriaInput = document.getElementById('categoria');
+    const montoInput = document.getElementById('monto');
+    const fechaInput = document.getElementById('fecha');
+    const searchInput = document.getElementById('busqueda');
+    const limpiarBusqueda = document.getElementById('limpiar-busqueda');
+    const tablaCuerpo = document.querySelector('#gastos-tabla tbody');
+    const totalGastosText = document.getElementById('total-gastos');
+    const cuentaGastosText = document.getElementById('cuenta-gastos');
+    const categoriaLiderText = document.getElementById('categoria-lider');
+    const resumenCategorias = document.getElementById('resumen-categorias');
+    const monedaInput = document.getElementById('moneda');
+    const monedaActualText = document.getElementById('moneda-actual');
+    const tasasConversionText = document.getElementById('tasas-conversion');
+
+    let gastos = [];
+    let monedaSeleccionada = 'CLP';
+
+    function getConversionRates() {
+      return {
+        CLP: 1,
+        USD: 850,
+        EUR: 950,
+      };
+    }
+
+    function convertirAMonedaBase(valor, moneda) {
+      const rates = getConversionRates();
+      return valor * (rates[moneda] || 1);
+    }
+
+    function convertirDesdeBase(valorBase, moneda) {
+      const rates = getConversionRates();
+      return valorBase / (rates[moneda] || 1);
+    }
+
+    function formatearMoneda(valor) {
+      return new Intl.NumberFormat('es-ES', {
+        style: 'currency',
+        currency: monedaSeleccionada,
+        minimumFractionDigits: monedaSeleccionada === 'CLP' ? 0 : 2,
+      }).format(valor);
+    }
+
+    function obtenerFechaHoy() {
+      const hoy = new Date();
+      return hoy.toISOString().split('T')[0];
+    }
+
+    async function cargarGastos() {
+      const response = await fetch(`${API_BASE}/gastos`);
+      if (response.ok) {
+        gastos = await response.json();
+      } else {
+        gastos = [];
+      }
+      aplicarFiltro();
+    }
+
+    async function guardarGasto(gasto) {
+      const response = await fetch(`${API_BASE}/gastos`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(gasto),
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || 'Error al guardar el gasto');
+      }
+      return response.json();
+    }
+
+    async function eliminarGasto(gastoId) {
+      const response = await fetch(`${API_BASE}/gastos/${gastoId}`, {
+        method: 'DELETE',
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || 'Error al eliminar el gasto');
+      }
+    }
+
+    function calcularResumen(filtro = gastos) {
+      const total = filtro.reduce((acc, gasto) => acc + gasto.monto_base, 0);
+      const categorias = filtro.reduce((acc, gasto) => {
+        acc[gasto.categoria] = (acc[gasto.categoria] || 0) + gasto.monto_base;
+        return acc;
+      }, {});
+
+      const categoriaLider = Object.entries(categorias).sort((a, b) => b[1] - a[1])[0];
+
+      totalGastosText.textContent = formatearMoneda(convertirDesdeBase(total, monedaSeleccionada));
+      cuentaGastosText.textContent = filtro.length.toString();
+      categoriaLiderText.textContent = categoriaLider
+        ? `${categoriaLider[0]} (${formatearMoneda(convertirDesdeBase(categoriaLider[1], monedaSeleccionada))})`
+        : '-';
+      resumenCategorias.innerHTML = Object.entries(categorias)
+        .map(
+          ([categoria, monto]) => `
+            <div class="category-row">
+              <span>${categoria}</span>
+              <strong>${formatearMoneda(convertirDesdeBase(monto, monedaSeleccionada))}</strong>
+            </div>
+          `
+        )
+        .join('');
+    }
+
+    function mostrarGastos(filtro = gastos) {
+      tablaCuerpo.innerHTML = filtro
+        .sort((a, b) => a.fecha.localeCompare(b.fecha))
+        .map(
+          gasto => `
+            <tr>
+              <td>${gasto.fecha}</td>
+              <td>${gasto.categoria}</td>
+              <td>${formatearMoneda(convertirDesdeBase(gasto.monto_base, monedaSeleccionada))}</td>
+              <td>${gasto.descripcion}</td>
+              <td><button class="delete-button" data-id="${gasto.id}">Eliminar</button></td>
+            </tr>
+          `
+        )
+        .join('');
+
+      const botonesEliminar = document.querySelectorAll('.delete-button');
+      botonesEliminar.forEach(boton => {
+        boton.addEventListener('click', async () => {
+          const id = boton.dataset.id;
+          try {
+            await eliminarGasto(id);
+            gastos = gastos.filter(gasto => gasto.id !== id);
+            aplicarFiltro();
+          } catch (error) {
+            console.error(error);
+          }
+        });
+      });
+    }
+
+    function aplicarFiltro() {
+      const termino = searchInput.value.trim().toLowerCase();
+      const resultados = termino
+        ? gastos.filter(gasto =>
+            gasto.descripcion.toLowerCase().includes(termino) ||
+            gasto.categoria.toLowerCase().includes(termino) ||
+            gasto.fecha.includes(termino)
+          )
+        : gastos;
+      mostrarGastos(resultados);
+      calcularResumen(resultados);
+    }
+
+    function cargarPreferencias() {
+      const monedaGuardada = localStorage.getItem('gestorGastosMoneda');
+      if (monedaGuardada) {
+        monedaSeleccionada = monedaGuardada;
+        monedaInput.value = monedaSeleccionada;
+      }
+      monedaActualText.textContent = monedaSeleccionada;
+      actualizarIndicadorTasas();
+    }
+
+    function guardarPreferencias() {
+      localStorage.setItem('gestorGastosMoneda', monedaSeleccionada);
+      monedaActualText.textContent = monedaSeleccionada;
+      actualizarIndicadorTasas();
+    }
+
+    function actualizarIndicadorTasas() {
+      const rates = getConversionRates();
+      tasasConversionText.textContent = `1 USD = ${rates.USD} CLP · 1 EUR = ${rates.EUR} CLP`;
+    }
+
+    monedaInput.addEventListener('change', () => {
+      monedaSeleccionada = monedaInput.value;
+      guardarPreferencias();
+      aplicarFiltro();
+    });
+
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+
+      const descripcion = descripcionInput.value.trim();
+      const categoria = categoriaInput.value;
+      const monto = parseFloat(montoInput.value);
+      const fecha = fechaInput.value || obtenerFechaHoy();
+
+      if (!descripcion || !monto || monto <= 0) {
+        return;
+      }
+
+      const montoBase = convertirAMonedaBase(monto, monedaSeleccionada);
+      try {
+        const result = await guardarGasto({
+          descripcion,
+          categoria,
+          monto_base: montoBase,
+          fecha,
+        });
+        gastos.push({
+          id: result.id,
+          descripcion,
+          categoria,
+          monto_base: montoBase,
+          fecha,
+        });
+        form.reset();
+        fechaInput.value = obtenerFechaHoy();
+        aplicarFiltro();
+      } catch (error) {
+        console.error(error);
+      }
+    });
+
+    searchInput.addEventListener('input', aplicarFiltro);
+    limpiarBusqueda.addEventListener('click', () => {
+      searchInput.value = '';
+      aplicarFiltro();
+    });
+
+    window.addEventListener('load', () => {
+      cargarPreferencias();
+      fechaInput.value = obtenerFechaHoy();
+      cargarGastos();
+    });
+  </script>
+</body>
+</html>
